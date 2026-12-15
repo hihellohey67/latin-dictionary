@@ -8,3 +8,6 @@ dist/
 __pycache__/
 *.pyc
 *.zip
+
+# Downloads and scratch output of tools/fetch_data.py and tools/bench.py
+tools/work/

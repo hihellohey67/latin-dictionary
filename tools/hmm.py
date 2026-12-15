@@ -1,6 +1,12 @@
 """Context model (second-order HMM over fine tags) + evaluation.
 
 python hmm.py <latin-dictionary dir> <treebanks dir> [key=value ...]
+Usually run through tools/bench.py, which holds the shipped settings and the fixed benchmark.
+
+Options: tests=  exclude=  all=1 (train on every split, for the shipped model)  freq=  basefreq=  beta=  direct=
+ptcpl=  alpha=  order=  llct=  lexk=  lexmin=  lexfiles=  trimin=  tau=  conf=N (print top confusions)
+context=0 (score the no-context guess)  dump=pos.json  stats=out.json (counts per test file)
+check=out.json [checkfiles=a,b checkn=120] (reference tags for the browser check, see tools/jscheck.js)
 """
 import collections
 import itertools
@@ -272,9 +278,20 @@ def evaluate(name):
 
 t0 = time.time()
 print("lambdas", [round(x, 3) for x in M["lam"]], "states", len(STATES))
-for name in TESTS:
-    evaluate(name)
+STATS = {name: dict(evaluate(name)) for name in TESTS}
 print(f"{time.time() - t0:.0f}s")
+if "stats" in OPT:
+    with open(OPT["stats"], "w", encoding="utf8") as f:
+        json.dump(STATS, f)
+if "check" in OPT:  # what the browser version must reproduce word for word (tools/jscheck.js)
+    out = []
+    for name in OPT.get("checkfiles", "la_perseus-ud-test.conllu,la_circse-ud-test.conllu").split(","):
+        for s in L.load(name)[:int(OPT.get("checkn", 120))]:
+            toks = [t["form"] for t in s if t["fine"]]
+            out.append([toks, [max(p, key=p.get) if p else None for p in tag_sentence(toks)]])
+    with open(OPT["check"], "w", encoding="utf8") as f:
+        json.dump(out, f, ensure_ascii=False)
+    print("wrote", OPT["check"], sum(len(x[0]) for x in out), "words")
 if DUMP:
     CATS = ["noun", "verb", "adj", "adv", "pron", "prep", "conj", "other"]
     S = STATES + [BOS, EOS]

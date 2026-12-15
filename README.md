@@ -67,21 +67,25 @@ Measured against those hand-tagged texts, on words whose spelling allows more th
 
 | test text | before | now |
 | --- | --- | --- |
-| Perseus, with Perseus left out of the model (authors it never saw) | 74% | 87% |
-| PROIEL test sentences | 81% | 92% |
-| CIRCSE test sentences | 74% | 87% |
+| Perseus, with Perseus left out of the model (authors it never saw) | 74.3% | 86.5% |
+| PROIEL test sentences | 80.8% | 91.7% |
+| CIRCSE test sentences | 74.4% | 86.0% |
 
-Over all words, the unseen-author test went from 86% to 91%. About 5% of words can't be scored, because the
+Over all words, the unseen-author test went from 86.4% to 91.0%. About 5% of words can't be scored, because the
 treebanks and Wiktionary label some words differently (*neque* as adverb, participles as verbs). The dashed
 underline now appears on about 7% of words (was 19%), and only about 1.5% of words are wrong without one (was 7%).
+None of the test sentences, nor counts made from them, went into the model that was measured; the settings
+were chosen by looking at Perseus, though, so its figure may be a little optimistic.
 
-To rebuild or re-measure the model, download the treebanks' `.conllu` files into a folder and run
-`tools/hmm.py` (`tools/taglab.py` ports the dictionary lookup to Python):
+To re-measure or rebuild the model (`tools/taglab.py` ports the dictionary lookup to Python, `tools/hmm.py` is the model):
 
 ```
-python tools/hmm.py . path\to\treebanks freq=data/freq.json beta=0.5 direct=2 lexk=1 lexmin=3 llct=0 alpha=0.75 tau=0.15 trimin=3 tests=la_perseus-ud-test.conllu exclude=perseus
-python tools/hmm.py . path\to\treebanks all=1 freq=data/freq.json beta=0.5 direct=2 lexk=1 lexmin=3 llct=0 alpha=0.75 tau=0.15 trimin=3 dump=data/pos.json
+python tools/fetch_data.py --corpus      treebanks and corpus, into tools/work (not committed)
+python tools/bench.py                    score on the dev sets (--test for the test sets)
+python tools/bench.py --ship             rebuild data/pos.json and data/freq.json
 ```
+then paste `tools/jscheck.js` into the browser console to check that `tagger.js` gives the same answers as the Python.
+[docs/improving-the-tagger.md](docs/improving-the-tagger.md) explains the whole set-up.
 
 ## Sources and licence
 
@@ -89,7 +93,8 @@ python tools/hmm.py . path\to\treebanks all=1 freq=data/freq.json beta=0.5 direc
   [wiktionary-to-yomitan](https://github.com/yomidevs/wiktionary-to-yomitan) (`wty-la-en`). Wiktionary text is
   licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and so is the data in `data/` derived from it.
 - Live entries are fetched from en.wiktionary.org when you look a word up.
-- Word ranks (`data/freq.json`) were counted over [The Latin Library](https://github.com/cltk/lat_text_latin_library) corpus.
+- Word ranks (`data/freq.json`) were counted over [The Latin Library](https://github.com/cltk/lat_text_latin_library) corpus,
+  using the treebank word counts below to split common ambiguous spellings.
 - `data/pos.json` holds tag and word counts from the UD Latin treebanks
   [PROIEL](https://github.com/UniversalDependencies/UD_Latin-PROIEL) (CC BY-NC-SA 4.0),
   [Perseus](https://github.com/UniversalDependencies/UD_Latin-Perseus) (CC BY-NC-SA 2.5) and

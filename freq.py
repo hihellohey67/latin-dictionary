@@ -1,6 +1,6 @@
 """Rank headwords by how often they occur in a Latin text corpus.
 
-Usage:  python freq.py path/to/folder-of-latin-txt-files
+Usage:  python freq.py path/to/folder-of-latin-txt-files [--out=file] [--pos=file] [--beta=x] [debug words…]
 
 Counts every word in the corpus, maps inflected forms to headwords with the dictionary's own
 form tables (data/f), and writes data/freq.json: one rank per headword id (1 = commonest,
@@ -26,12 +26,15 @@ ROUNDS = 8
 # almost entirely to big-paradigm words (quis, modus) and the small words got next to nothing.
 BETA = 0.5
 OUT_FILE = os.path.join(OUT, "freq.json")
+POS_FILE = os.path.join(OUT, "pos.json")  # its "lex" table splits common ambiguous spellings between kinds of word
 DEBUG = set()
 for a in sys.argv[2:]:
     if a.startswith("--beta="):
         BETA = float(a[7:])
     elif a.startswith("--out="):
         OUT_FILE = a[6:]
+    elif a.startswith("--pos="):  # for evaluation: a model whose word table leaves out the test texts
+        POS_FILE = a[6:]
     else:
         DEBUG.add(a)
 
@@ -87,8 +90,8 @@ def main(corpus):
 
     # How often common ambiguous spellings are each kind of word in hand-tagged texts (data/pos.json, made by
     # tools/hmm.py). Without it, "quam" (than/how) loses almost all its uses to quis/quī.
-    pos_path = os.path.join(OUT, "pos.json")
-    lex = json.load(open(pos_path, encoding="utf8"))["lex"] if os.path.exists(pos_path) else {}
+    lex = json.load(open(POS_FILE, encoding="utf8"))["lex"] if os.path.exists(POS_FILE) else {}
+    print(f"word table: {len(lex):,} spellings from {POS_FILE}", flush=True)
     pos_cat = {"v": "verb", "n": "noun", "name": "noun", "adj": "adj", "num": "adj", "adv": "adv", "pron": "pron", "det": "pron",
                "artic": "pron", "prep": "prep", "postp": "prep", "prep-phrase": "prep", "conj": "conj"}
     cats = ["noun", "verb", "adj", "adv", "pron", "prep", "conj", "other"]
