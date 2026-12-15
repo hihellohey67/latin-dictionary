@@ -1,0 +1,10 @@
+# Built desktop app: published as a zip on the Releases page instead
+Lexicon Latinum.exe
+_internal/
+build/
+dist/
+*.spec
+
+__pycache__/
+*.pyc
+*.zip

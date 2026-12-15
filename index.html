@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lexicon Latinum</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=11">
+<script src="prefs.js?v=11"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark">L</span><span>Lexicon Latinum</span></div>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-view="dict" role="tab" data-i18n="tabDict">Dictionary</button>
+    <button class="tab" data-view="reader" role="tab" data-i18n="tabReader">Reader</button>
+    <button class="tab" data-view="history" role="tab" data-i18n="tabHistory">History</button>
+    <button id="lang" class="langbtn" data-i18n="langBtn" data-i18n-title="langTip">Latine</button>
+    <button id="prefs-btn" class="langbtn prefsbtn" aria-haspopup="dialog" aria-expanded="false" aria-controls="prefs" data-i18n-title="prefsTip" title="Text size and font">Aa</button>
+  </nav>
+</header>
+
+<main id="view-dict" class="view">
+  <div class="searchbar">
+    <div class="mode" role="radiogroup" aria-label="Search direction">
+      <button class="mode-btn active" data-mode="la" data-i18n="modeLa">Latin → English</button>
+      <button class="mode-btn" data-mode="en" data-i18n="modeEn">English → Latin</button>
+    </div>
+    <div class="inputwrap">
+      <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Type a Latin word or any inflected form: amāvērunt, regibus, puellae…" autofocus>
+      <span id="status" class="status"></span>
+    </div>
+  </div>
+  <div class="layout">
+    <aside id="side" class="side" aria-label="Matches"></aside>
+    <section id="detail" class="detail"></section>
+  </div>
+</main>
+
+<main id="view-reader" class="view" hidden>
+  <div class="reader">
+    <div class="reader-head">
+      <p class="hint" data-i18n="readerHint">Paste Latin text, then click any word to look it up.</p>
+      <div class="reader-actions">
+        <button id="reader-edit" class="btn" data-i18n="readerEdit">Edit text</button>
+        <button id="reader-done" class="btn primary" data-i18n="readerRead">Read</button>
+      </div>
+    </div>
+    <div id="reader-legend" class="reader-legend" hidden></div>
+    <textarea id="reader-input" spellcheck="false" placeholder="Gallia est omnis dīvīsa in partēs trēs, quārum ūnam incolunt Belgae…"></textarea>
+    <div id="reader-text" class="reader-text" hidden></div>
+  </div>
+</main>
+
+<main id="view-history" class="view" hidden>
+  <div id="history" class="history"></div>
+</main>
+
+<div id="pop" class="pop" hidden></div>
+<div id="prefs" class="prefs" role="dialog" hidden></div>
+
+<footer class="foot" id="foot"></footer>
+<script src="lang.js?v=11"></script>
+<script src="app.js?v=11"></script>
+<script src="history.js?v=11"></script>
+</body>
+</html>
