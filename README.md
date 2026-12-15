@@ -21,9 +21,10 @@ To rebuild the exe after changing `desktop.py`, run `build_exe.bat`.
 - **English → Latin**: searches all glosses, ranked so common words come first.
 - **Reader**: paste a passage and click any word for a pop-up gloss.
   Words are coloured by part of speech (noun, verb, adjective, adverb, pronoun, preposition, conjunction).
-  The colour is a best guess from the dictionary and corpus counts, since a form like *amor* or *cum* can be
-  more than one thing; a dashed underline marks words that could also be something else. Click a colour in
-  the legend to show only that kind of word, or hide the colours.
+  Many spellings can be more than one kind of word (*amor*, *cum*, *quam*, *modo*), so the colour is a guess from
+  the word itself and the words around it: *cum* before an ablative is "with", elsewhere "when". A dashed
+  underline marks words that could well be something else, and the pop-up lists the guessed reading first.
+  Click a colour in the legend to show only that kind of word, or hide the colours. See *Part-of-speech guessing* below.
 - Links work as bookmarks: `#q=amo`, `#en=love`.
 - **Levels**: every headword is marked Elementary (the 1,500 commonest words), Intermediate (up to 6,000) or Advanced,
   with its rank, from word counts over the Latin Library corpus (13.4 million words).
@@ -49,6 +50,38 @@ python freq.py path\to\folder-of-latin-txt-files
 ```
 recounts word frequencies and rewrites `data/freq.json`. Run it after `build.py`. The corpus used is
 https://github.com/cltk/lat_text_latin_library. The level cut-offs are `LV1_MAX` and `LV2_MAX` in `app.js`.
+A spelling shared by several headwords is shared out by how common each is, after dividing each headword's
+count by (number of forms) ^ 0.5, so that a verb with 150 forms doesn't swallow a one-form adverb; for the
+~3,000 common ambiguous spellings in `data/pos.json`, the split between kinds of word follows the tagged texts.
+
+## Part-of-speech guessing
+
+`tagger.js` gives each word in the Reader its possible readings from the dictionary, weighted by corpus counts,
+and then lets the words around it decide with a second-order hidden Markov model over 35 tags (kind of word plus
+case, or verb form). The model, `data/pos.json`, holds only counts: how often each tag follows the two before it,
+and how often ~3,000 common ambiguous spellings are each kind of word. Both were counted from the
+[Universal Dependencies](https://universaldependencies.org/) Latin treebanks PROIEL (Caesar, Cicero, Vulgate),
+Perseus (Vergil, Ovid, Cicero, Sallust…) and CIRCSE (Seneca).
+
+Measured against those hand-tagged texts, on words whose spelling allows more than one kind of word:
+
+| test text | before | now |
+| --- | --- | --- |
+| Perseus, with Perseus left out of the model (authors it never saw) | 74% | 87% |
+| PROIEL test sentences | 81% | 92% |
+| CIRCSE test sentences | 74% | 87% |
+
+Over all words, the unseen-author test went from 86% to 91%. About 5% of words can't be scored, because the
+treebanks and Wiktionary label some words differently (*neque* as adverb, participles as verbs). The dashed
+underline now appears on about 7% of words (was 19%), and only about 1.5% of words are wrong without one (was 7%).
+
+To rebuild or re-measure the model, download the treebanks' `.conllu` files into a folder and run
+`tools/hmm.py` (`tools/taglab.py` ports the dictionary lookup to Python):
+
+```
+python tools/hmm.py . path\to\treebanks freq=data/freq.json beta=0.5 direct=2 lexk=1 lexmin=3 llct=0 alpha=0.75 tau=0.15 trimin=3 tests=la_perseus-ud-test.conllu exclude=perseus
+python tools/hmm.py . path\to\treebanks all=1 freq=data/freq.json beta=0.5 direct=2 lexk=1 lexmin=3 llct=0 alpha=0.75 tau=0.15 trimin=3 dump=data/pos.json
+```
 
 ## Sources and licence
 
@@ -57,4 +90,9 @@ https://github.com/cltk/lat_text_latin_library. The level cut-offs are `LV1_MAX`
   licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and so is the data in `data/` derived from it.
 - Live entries are fetched from en.wiktionary.org when you look a word up.
 - Word ranks (`data/freq.json`) were counted over [The Latin Library](https://github.com/cltk/lat_text_latin_library) corpus.
+- `data/pos.json` holds tag and word counts from the UD Latin treebanks
+  [PROIEL](https://github.com/UniversalDependencies/UD_Latin-PROIEL) (CC BY-NC-SA 4.0),
+  [Perseus](https://github.com/UniversalDependencies/UD_Latin-Perseus) (CC BY-NC-SA 2.5) and
+  [CIRCSE](https://github.com/UniversalDependencies/UD_Latin-CIRCSE) (CC BY-SA 4.0). No treebank text is included;
+  because two of these are non-commercial licences, treat `data/pos.json` as non-commercial too.
 - Fonts are loaded from Google Fonts (SIL Open Font License).

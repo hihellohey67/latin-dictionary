@@ -19,8 +19,21 @@ from collections import Counter, defaultdict
 from build import norm, OUT, FORM_SHARDS
 
 ENCLITICS = ("que", "ne", "ue")
-ROUNDS = 6
-DEBUG = set(sys.argv[2:])
+ROUNDS = 8
+# A headword's uses are spread over all its forms, so a word with 150 forms (a verb) is far less likely
+# to be behind any one spelling than its total count suggests. Each candidate is weighed by
+# count / (number of forms ** BETA); without this, shared forms like "quam" or "modo" were credited
+# almost entirely to big-paradigm words (quis, modus) and the small words got next to nothing.
+BETA = 0.5
+OUT_FILE = os.path.join(OUT, "freq.json")
+DEBUG = set()
+for a in sys.argv[2:]:
+    if a.startswith("--beta="):
+        BETA = float(a[7:])
+    elif a.startswith("--out="):
+        OUT_FILE = a[6:]
+    else:
+        DEBUG.add(a)
 
 
 def strip_marks(s):
@@ -65,6 +78,32 @@ def main(corpus):
                 ids[i] = max(ids.get(i, 0), p)
         return ids
 
+    # number of distinct spellings each headword can appear as
+    nforms = [0] * len(words)
+    for key in set(forms) | set(by_key):
+        for i in candidates(key):
+            nforms[i] += 1
+    spread = [max(n, 1) ** BETA for n in nforms]
+
+    # How often common ambiguous spellings are each kind of word in hand-tagged texts (data/pos.json, made by
+    # tools/hmm.py). Without it, "quam" (than/how) loses almost all its uses to quis/quī.
+    pos_path = os.path.join(OUT, "pos.json")
+    lex = json.load(open(pos_path, encoding="utf8"))["lex"] if os.path.exists(pos_path) else {}
+    pos_cat = {"v": "verb", "n": "noun", "name": "noun", "adj": "adj", "num": "adj", "adv": "adv", "pron": "pron", "det": "pron",
+               "artic": "pron", "prep": "prep", "postp": "prep", "prep-phrase": "prep", "conj": "conj"}
+    cats = ["noun", "verb", "adj", "adv", "pron", "prep", "conj", "other"]
+
+    def cat_of(i):
+        return pos_cat.get(words[i][2].split(" ")[0], "other")
+
+    def lex_share(key, cands):
+        if key not in lex:
+            return None
+        have = {cat_of(i) for i, _ in cands}
+        n = {c: x for c, x in zip(cats, lex[key]) if x and c in have}
+        tot = sum(n.values())
+        return {c: x / tot for c, x in n.items()} if tot else None
+
     print("counting corpus…", flush=True)
     raw = Counter()
     tok = re.compile(r"[^\W\d_]+")
@@ -95,7 +134,13 @@ def main(corpus):
             continue
         matched += c
         # a lowercase token is very unlikely to be a proper noun
-        obs.append((c, [(i, p * size[i] * (0.02 if (proper[i] and not upper) else 1.0)) for i, p in ids.items()]))
+        cands = [(i, p * size[i] / spread[i] * (0.02 if (proper[i] and not upper) else 1.0)) for i, p in ids.items()]
+        share = lex_share(key, cands)
+        if share:  # common ambiguous spelling: split its count between kinds of word as tagged texts do
+            for cat, s in share.items():
+                obs.append((c * s, [(i, p) for i, p in cands if cat_of(i) == cat]))
+        else:
+            obs.append((c, cands))
         if key in DEBUG:
             dbg.append((key, upper, c, list(ids.items())))
     print(f"matched {matched / total:.1%} of tokens", flush=True)
@@ -124,11 +169,13 @@ def main(corpus):
     order = sorted((i for i in range(len(words)) if rank[i]), key=lambda i: rank[i])
     seen = set()
     order = [i for i in order if not (words[i][1] in seen or seen.add(words[i][1]))]
-    with open(os.path.join(OUT, "freq.json"), "w", encoding="utf8") as f:
+    with open(OUT_FILE, "w", encoding="utf8") as f:
         json.dump({"corpus": "The Latin Library (CLTK lat_text_latin_library)", "tokens": total,
-                   "ranked": len(lemmas), "rank": rank,
+                   "ranked": len(lemmas), "rank": rank, "beta": BETA,
                    # estimated corpus occurrences per headword id (used to guess parts of speech in the reader)
-                   "count": [int(round(x)) for x in score]}, f, separators=(",", ":"))
+                   "count": [int(round(x)) for x in score],
+                   # distinct spellings per headword: the reader divides count by nforms ** beta
+                   "nforms": nforms}, f, separators=(",", ":"))
     print(f"ranked {len(order):,} of {len(words):,} headwords")
     print("top 60:", ", ".join(words[i][1] for i in order[:60]))
     for a in (1000, 1500, 3000, 6000, 12000):

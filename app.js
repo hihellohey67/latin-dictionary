@@ -52,6 +52,7 @@ async function loadData() {
   D.freq = await getJSON("data/freq.json").catch(() => null);
   D.rank = D.freq && D.freq.rank.length === words.length ? D.freq.rank : null;
   D.count = D.rank && D.freq.count && D.freq.count.length === words.length ? D.freq.count : null;
+  D.nforms = D.count && D.freq.nforms && D.freq.nforms.length === words.length ? D.freq.nforms : null;
 }
 
 /* ---------- levels ---------- */
@@ -462,82 +463,30 @@ const POS_CAT = {
 };
 const CATS = ["noun", "verb", "adj", "adv", "pron", "prep", "conj", "other"];
 const catOf = (id) => POS_CAT[D.words[id][2].split(" ")[0]] || "other";
-const posCache = new Map();
-
-// Best guess at what part of speech a word in running text is. Forms like "amor" could be a noun
-// or a form of amō: the commoner headword (by corpus rank) wins, and the others are kept as "also".
-async function guessPos(word) {
-  const tok = word.normalize("NFC");
-  const upper = isUpper(tok), ck = tok.toLowerCase() + (upper ? "^" : "");
-  if (posCache.has(ck)) return posCache.get(ck);
-  const r = await lookupLatin(tok);
-  let res = null;
-  if (r && r.ids.size) {
-    // The text's own macrons, if it has any, rule out readings with different ones (fātō ≠ fatō).
-    const enc = r.enclitic ? r.enclitic.length - 1 : 0;
-    const surf = (enc ? tok.slice(0, -enc) : tok).toLowerCase();
-    const marked = stripMarks(surf) !== surf;
-    const fits = (reading) => { const x = reading.normalize("NFC").toLowerCase(); return !marked || stripMarks(x) === x || x === surf; };
-    const direct = new Set((D.map.get(norm(surf)) || []).filter((i) => fits(D.words[i][1])));
-    const formsOf = (id) => r.forms.filter((f) => f.ids.includes(id) && fits(f.reading));
-    const weight = (id) => {
-      const fs = formsOf(id);
-      if (!direct.has(id) && !fs.length) return 0;
-      let w = ((D.count && D.count[id]) || 0) + 1;
-      if (direct.has(id)) w *= 4;                                 // the word is already in dictionary form
-      else w *= Math.max(...fs.map((f) => formWeight(f.desc)));    // rare forms (imperatives…) are less likely
-      if (isUpper(D.words[id][0]) && !upper) w *= 0.02;            // lowercase word: hardly ever a name
-      if (/\bptcpl\b/.test(D.words[id][2])) w *= 0.5;            // participle entries' counts run high
-      return w + (D.words[id][4] || 0) * 1e-3;                     // tie-break: the fuller Wiktionary entry
-    };
-    let ids = [...r.ids], ws = ids.map(weight);
-    if (!ws.some((w) => w > 0)) ws = ids.map(() => 1);
-    const bi = ws.indexOf(Math.max(...ws)), best = ids[bi], cat = catOf(best);
-    const also = [...new Set(ids.filter((_, i) => ws[i] >= ws[bi] / 10).map(catOf))].filter((c) => c !== cat);
-    res = { cat, also };
-  }
-  posCache.set(ck, res);
-  return res;
-}
-// How likely a form is to turn up in running text, from its description.
-function formWeight(desc) {
-  return Math.max(...desc.split("; ").map((d) => {
-    const cases = d.match(/nominative|genitive|dative|accusative|ablative|vocative|locative/g) || [];
-    // bare spelling-variant links ("se" listed as an old spelling of sī) are rarely the right reading
-    if (/alternative|misspelling|abbreviation|obsolete|archaic|form-of/.test(d) && !cases.length && !/person|singular|plural|infinitive|participle/.test(d)) return 0.02;
-    if (/imperative/.test(d)) return 0.15;
-    if (/supine/.test(d)) return 0.3;
-    if (cases.length && cases.every((c) => c === "vocative" || c === "locative")) return 0.3;
-    return 1;
-  }));
-}
-
 let colorSeq = 0;
+// Colour every word by its most likely part of speech in context (tagger.js). The same spelling can get
+// different colours in different sentences: "cum" before an ablative is "with", elsewhere "when".
 async function colorReading() {
   const seq = ++colorSeq;
-  const groups = new Map();
-  for (const el of rText.querySelectorAll(".tok")) {
-    const w = el.textContent;
-    if (!groups.has(w)) groups.set(w, []);
-    groups.get(w).push(el);
+  // sentences end at . ; : ? ! or a blank line
+  const sentences = [[]];
+  for (const node of rText.childNodes) {
+    if (node.nodeType === 1) sentences[sentences.length - 1].push(node);
+    else if (/[.;:?!]|\n\s*\n/.test(node.textContent) && sentences[sentences.length - 1].length) sentences.push([]);
   }
-  const words = [...groups.keys()];
-  let next = 0;
-  const worker = async () => {
-    while (next < words.length) {
-      const w = words[next++];
-      let g = null;
-      try { g = await guessPos(w); } catch { /* leave uncoloured */ }
-      if (seq !== colorSeq) return;
-      for (const el of groups.get(w)) {
-        if (!g) { el.classList.add("unk"); el.title = t("notInDict"); continue; }
-        el.classList.add("c-" + g.cat);
-        el.classList.toggle("amb", g.also.length > 0);
-        el.title = t("pos_" + g.cat) + (g.also.length ? " · " + t("alsoCould", g.also.map((c) => t("pos_" + c)).join(", ")) : "");
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: 6 }, worker));
+  let res;
+  try { res = await Tagger.tag(sentences.map((s) => s.map((el) => el.textContent)), () => seq === colorSeq); }
+  catch { return; } // model missing: leave the text uncoloured
+  if (!res || seq !== colorSeq) return;
+  sentences.forEach((s, i) => s.forEach((el, j) => {
+    const g = res[i][j];
+    el.classList.remove(...CATS.map((c) => "c-" + c), "amb", "unk");
+    if (!g) { el.classList.add("unk"); el.title = t("notInDict"); delete el.dataset.cat; return; }
+    el.dataset.cat = g.cat;
+    el.classList.add("c-" + g.cat);
+    el.classList.toggle("amb", g.also.length > 0);
+    el.title = t("pos_" + g.cat) + (g.also.length ? " · " + t("alsoCould", g.also.map((c) => t("pos_" + c)).join(", ")) : "");
+  }));
 }
 
 function renderLegend() {
@@ -579,7 +528,9 @@ rText.addEventListener("click", async (e) => {
   } else {
     if (r.enclitic) html += `<div class="pf">${esc(r.stem)} + ${r.enclitic}</div>`;
     Hist.add([...r.ids][0], word);
-    for (const id of [...r.ids].slice(0, 5)) {
+    // the reading the colour stands for comes first
+    const ids = [...r.ids].sort((a, b) => (catOf(a) === tok.dataset.cat ? 0 : 1) - (catOf(b) === tok.dataset.cat ? 0 : 1));
+    for (const id of ids.slice(0, 5)) {
       const [term, reading, tags, gloss] = D.words[id];
       const f = r.forms.filter((x) => x.ids.includes(id)).map((x) => `${esc(x.reading)}: ${esc(trDesc(x.desc))}`);
       html += `<div class="pe"><div class="pw">${esc(reading)} <span class="chip pos c-${catOf(id)}">${esc(posLabel(tags))}</span>${levelChip(id)}</div>${f.length ? `<div class="pf">${f.join("<br>")}</div>` : ""}<div class="pg">${esc(gloss)}</div></div>`;
